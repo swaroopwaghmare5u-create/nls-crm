@@ -48,6 +48,10 @@
             <label for="signin-password">Password</label>
             <input class="input" id="signin-password" name="password" type="password" required placeholder="Enter your password" autocomplete="current-password" />
           </div>
+          <div class="form-field hidden" id="signin-invite-wrap" style="margin-bottom:14px">
+            <label for="signin-invite">Admin Invite Code</label>
+            <input class="input" id="signin-invite" name="inviteCode" type="password" placeholder="Enter Admin invite code" autocomplete="off" />
+          </div>
           <button type="submit" class="btn primary full lg-btn">Sign In</button>
           <div class="auth-switch-note">
             New here? <button type="button" class="link-btn" onclick="App.auth.switchTab('signup')">Create an account</button>
@@ -83,6 +87,10 @@
           <div class="form-field" style="margin-bottom:14px">
             <label for="signup-confirm">Confirm Password</label>
             <input class="input" id="signup-confirm" name="confirm" type="password" minlength="6" required placeholder="Re-enter your password" autocomplete="new-password" />
+          </div>
+          <div class="form-field hidden" id="signup-invite-wrap" style="margin-bottom:14px">
+            <label for="signup-invite">Admin Invite Code</label>
+            <input class="input" id="signup-invite" name="inviteCode" type="password" placeholder="Enter Admin invite code" autocomplete="off" />
           </div>
           <button type="submit" class="btn primary full lg-btn">Create Account</button>
           <div class="auth-switch-note">
@@ -168,6 +176,10 @@
           <button class="nav-item" data-page="quizzes" onclick="App.navigate('quizzes')">
             <span class="nav-text">Quizzes</span>
             <span class="nav-count" id="badge-quizzes">60</span>
+          </button>
+          <button class="nav-item hidden" id="nav-results" data-page="results" onclick="App.navigate('results')">
+            <span class="nav-text">Student Results</span>
+            <span class="nav-count" id="badge-results">0</span>
           </button>
           <button class="nav-item" data-page="learn" onclick="App.navigate('learn')">
             <span class="nav-text">Practice &amp; Guide</span>

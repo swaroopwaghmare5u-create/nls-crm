@@ -19,6 +19,7 @@ const App = {
     tickets: { q: '', status: '', priority: '', category: '' },
     kb: { q: '', status: '' },
     deadlines: { q: '', filter: 'active' },
+    results: { q: '', difficulty: '' },
   },
   LOCAL_KEY: 'nls_crm_data_v5',
   SESSION_KEY: 'nls_crm_session_v1',
@@ -289,7 +290,7 @@ const App = {
     if (!this.state || typeof this.state !== 'object') this.state = JSON.parse(JSON.stringify(fallback));
     if (!this.state.settings) this.state.settings = JSON.parse(JSON.stringify(fallback.settings || { simpleHints: true }));
     if (!this.state.settings.ticketSubcategories) this.state.settings.ticketSubcategories = (fallback.settings?.ticketSubcategories) || {};
-    ['organizations', 'contacts', 'leads', 'opportunities', 'interactions', 'tickets', 'tasks', 'knowledgeBase', 'serviceStatus', 'activityFeed', 'users', 'authUsers'].forEach((k) => {
+    ['organizations', 'contacts', 'leads', 'opportunities', 'interactions', 'tickets', 'tasks', 'knowledgeBase', 'serviceStatus', 'activityFeed', 'users', 'authUsers', 'quizSubmissions'].forEach((k) => {
       if (!Array.isArray(this.state[k])) this.state[k] = [];
     });
     if (!this.state.practice) this.state.practice = { quizScore: null, quizAnswers: {}, qualityChecklist: {}, tasks: {}, quizProgress: {}, customQuizSets: [] };
@@ -397,6 +398,7 @@ const App = {
     set('badge-deadlines', this.getUnifiedDeadlines().filter((x) => !x.done).length);
     const totalQs = (this.quiz?.getAllSets?.() || []).reduce((a, s) => a + (s.questions?.length || 0), 0);
     set('badge-quizzes', totalQs || 60);
+    set('badge-results', (this.state.quizSubmissions || []).length);
     const alerts = this.getAlertDeadlines().length;
     const rb = document.getElementById('badge-reminders');
     if (rb) { rb.textContent = alerts; rb.classList.toggle('hidden', alerts === 0); }
@@ -452,6 +454,7 @@ const App = {
       kb: 'Help Guides',
       status: 'System Status',
       quizzes: 'Quizzes',
+      results: 'Student Results',
       learn: 'Practice & Guide',
       settings: 'Settings',
     };
@@ -675,15 +678,25 @@ const App = {
       document.getElementById('auth-signup-form')?.classList.toggle('hidden', isSignIn);
     },
 
+    ADMIN_INVITE_CODE: '2026',
+
     pickSignInRole(role) {
       document.getElementById('signin-role').value = role;
       document.querySelectorAll('[data-signin-role]').forEach((b) => b.classList.toggle('active', b.dataset.signinRole === role));
+      const invWrap = document.getElementById('signin-invite-wrap');
+      const inv = document.getElementById('signin-invite');
+      if (invWrap) invWrap.classList.toggle('hidden', role !== 'Admin');
+      if (inv) { inv.required = role === 'Admin'; if (role !== 'Admin') inv.value = ''; }
       this.showError('');
     },
 
     pickSignUpRole(role) {
       document.getElementById('signup-role').value = role;
       document.querySelectorAll('[data-signup-role]').forEach((b) => b.classList.toggle('active', b.dataset.signupRole === role));
+      const invWrap = document.getElementById('signup-invite-wrap');
+      const inv = document.getElementById('signup-invite');
+      if (invWrap) invWrap.classList.toggle('hidden', role !== 'Admin');
+      if (inv) { inv.required = role === 'Admin'; if (role !== 'Admin') inv.value = ''; }
       this.showError('');
     },
 
@@ -729,6 +742,7 @@ const App = {
       document.getElementById('user-display-name').textContent = user.name;
       document.getElementById('user-display-role').textContent = `${user.accountType} · ${user.email}`;
       document.getElementById('admin-role-wrap')?.classList.toggle('hidden', user.accountType !== 'Admin');
+      document.getElementById('nav-results')?.classList.toggle('hidden', user.accountType !== 'Admin');
       const roleSel = document.getElementById('role-switcher');
       if (roleSel) roleSel.value = App.currentRole;
 
@@ -748,6 +762,11 @@ const App = {
       const role = document.getElementById('signin-role').value;
       const email = document.getElementById('signin-email').value.trim().toLowerCase();
       const password = document.getElementById('signin-password').value;
+      const inviteCode = (document.getElementById('signin-invite')?.value || '').trim();
+
+      if (role === 'Admin' && inviteCode !== this.ADMIN_INVITE_CODE) {
+        return this.showError('Invalid Admin invite code. Please enter the correct invite code.');
+      }
 
       const user = (App.state.authUsers || []).find((u) => u.email.toLowerCase() === email);
       if (!user) return this.showError('No account found with this email. Please create an account first.');
@@ -758,6 +777,7 @@ const App = {
       if (computed !== user.passwordHash) return this.showError('Incorrect password. Please try again.');
 
       document.getElementById('signin-password').value = '';
+      if (document.getElementById('signin-invite')) document.getElementById('signin-invite').value = '';
       this.enterApp(user);
       App.toast(`Welcome, ${user.name}!`, 'ok');
     },
@@ -770,6 +790,11 @@ const App = {
       const email = document.getElementById('signup-email').value.trim().toLowerCase();
       const password = document.getElementById('signup-password').value;
       const confirmPw = document.getElementById('signup-confirm').value;
+      const inviteCode = (document.getElementById('signup-invite')?.value || '').trim();
+
+      if (accountType === 'Admin' && inviteCode !== this.ADMIN_INVITE_CODE) {
+        return this.showError('Invalid Admin invite code. Only authorized Admins can register.');
+      }
 
       if (!name) return this.showError('Please enter your full name.');
       if (password.length < 6) return this.showError('Password must be at least 6 characters.');
@@ -886,6 +911,23 @@ const App = {
       });
       p.score = score;
       if (p.best === null || p.best === undefined || score > p.best) p.best = score;
+
+      // Record individual submission for Admin Student Results tracking
+      App.state.quizSubmissions = App.state.quizSubmissions || [];
+      App.state.quizSubmissions.unshift({
+        id: App.nextId(App.state.quizSubmissions),
+        userName: App.currentUser?.name || 'Guest',
+        userEmail: App.currentUser?.email || '—',
+        accountType: App.currentUser?.accountType || 'Student',
+        setId: set.id,
+        setTitle: set.title,
+        difficulty: set.difficulty,
+        score,
+        total: set.questions.length,
+        pct: Math.round((score / set.questions.length) * 100),
+        submittedAt: App.nowStamp(),
+      });
+
       App.logActivity(`Completed quiz "${set.title}" — ${score}/${set.questions.length}`, 'quizzes');
       App.saveData(true);
       App.toast(`Score: ${score} / ${set.questions.length}`, score >= 7 ? 'ok' : 'warn');

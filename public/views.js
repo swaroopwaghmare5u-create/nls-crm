@@ -946,7 +946,117 @@ const Views = {
   },
 
   // =========================
-  // 15. PRACTICE & GUIDE (MODULE 9)
+  // 15. STUDENT RESULTS (ADMIN ONLY)
+  // =========================
+  results() {
+    if (App.currentUser?.accountType !== 'Admin') {
+      return `
+        <div class="page-head">
+          <div><h1>Student Results</h1><p class="page-subtitle">Restricted area.</p></div>
+        </div>
+        <div class="card">
+          <div class="empty-state"><strong>Admin access only.</strong><div class="cell-sub" style="margin-top:6px">Sign in with an Admin account to view student quiz solves and download reports.</div></div>
+        </div>
+      `;
+    }
+
+    const f = App.filters.results || { q: '', difficulty: '' };
+    const { all, summary, avgPct, bestPct } = Actions.getResultsSummaryData();
+    const q = (f.q || '').toLowerCase();
+    const filtered = all.filter((r) => {
+      const matchQ = !q || [r.userName, r.userEmail, r.setTitle, r.difficulty, r.submittedAt].some((v) => String(v || '').toLowerCase().includes(q));
+      const matchD = !f.difficulty || r.difficulty === f.difficulty;
+      return matchQ && matchD;
+    });
+    const diffBadge = (d) => d === 'Easy' ? 'b-green' : d === 'Medium' ? 'b-amber' : 'b-red';
+
+    return `
+      <div class="page-head">
+        <div>
+          <h1>Student Results</h1>
+          <p class="page-subtitle">See every student’s quiz solves, scores, and how many times each person submitted a quiz.</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn secondary" onclick="Actions.exportResultsCSV()">Download Excel (.csv)</button>
+          <button class="btn primary" onclick="Actions.printResultsPDF()">Download PDF / Print</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid-4">
+        <div class="metric-card"><div class="metric-label">Individuals</div><div class="metric-value">${summary.length}</div><div class="metric-foot">Unique quiz takers</div></div>
+        <div class="metric-card"><div class="metric-label">Total Submissions</div><div class="metric-value">${all.length}</div><div class="metric-foot">All quiz attempts</div></div>
+        <div class="metric-card"><div class="metric-label">Average Score</div><div class="metric-value">${all.length ? avgPct + '%' : '—'}</div><div class="metric-foot">Across all attempts</div></div>
+        <div class="metric-card"><div class="metric-label">Highest Score</div><div class="metric-value" style="color:${all.length && bestPct >= 70 ? 'var(--green)' : 'var(--ink)'}">${all.length ? bestPct + '%' : '—'}</div><div class="metric-foot">Best single attempt</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-head">
+          <div>
+            <h2>Attempts by Student</h2>
+            <p class="card-sub">Total number of times each individual submitted a quiz, plus average and best score.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Student</th><th>Role</th><th>Attempts</th><th>Sets Taken</th><th>Avg Score</th><th>Best Score</th><th>Last Submitted</th></tr>
+            </thead>
+            <tbody>
+              ${summary.length ? summary.map((u) => `
+                <tr>
+                  <td><div class="cell-title">${App.esc(u.name)}</div><div class="cell-sub">${App.esc(u.email)}</div></td>
+                  <td><span class="badge b-gray">${App.esc(u.accountType)}</span></td>
+                  <td><strong>${u.attempts}</strong></td>
+                  <td>${u.setsTaken}</td>
+                  <td>${u.avgPct}%</td>
+                  <td><span class="badge ${u.bestPct >= 70 ? 'b-green' : u.bestPct >= 40 ? 'b-amber' : 'b-red'}">${u.bestPct}%</span></td>
+                  <td style="white-space:nowrap">${App.esc(u.lastSubmitted)}</td>
+                </tr>
+              `).join('') : `<tr><td colspan="7" class="empty-state">No quiz submissions yet. Scores appear here automatically when students click Check Answers.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>All Quiz Submissions</h2>
+            <p class="card-sub">Every individual attempt with score and timestamp.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <input class="input search-input" data-search-entity="results" placeholder="Search student or quiz set…" value="${App.esc(f.q)}" oninput="App.applySearch('results', this.value, this)" />
+          <select class="select" onchange="App.filters.results.difficulty=this.value; App.renderCurrentPage()">
+            ${this.optionsHtml(['Easy', 'Medium', 'Hard'], f.difficulty, true, 'All Difficulties')}
+          </select>
+          <button class="btn secondary" onclick="App.filters.results={q:'',difficulty:''}; App.renderCurrentPage()">Reset</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Student</th><th>Quiz Set</th><th>Difficulty</th><th>Score</th><th>%</th><th>Submitted At</th></tr>
+            </thead>
+            <tbody>
+              ${filtered.length ? filtered.map((r) => `
+                <tr>
+                  <td><div class="cell-title">${App.esc(r.userName)}</div><div class="cell-sub">${App.esc(r.userEmail)}</div></td>
+                  <td>${App.esc(r.setTitle)}</td>
+                  <td><span class="badge ${diffBadge(r.difficulty)}">${App.esc(r.difficulty)}</span></td>
+                  <td><strong>${r.score} / ${r.total}</strong></td>
+                  <td><span class="badge ${r.pct >= 70 ? 'b-green' : r.pct >= 40 ? 'b-amber' : 'b-red'}">${r.pct}%</span></td>
+                  <td style="white-space:nowrap">${App.esc(r.submittedAt)}</td>
+                </tr>
+              `).join('') : `<tr><td colspan="6" class="empty-state">${all.length ? 'No matching submissions.' : 'No quiz submissions recorded yet.'}</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  },
+
+  // =========================
+  // 16. PRACTICE & GUIDE (MODULE 9)
   // =========================
   learn() {
     const qc = App.state.practice.qualityChecklist || {};
@@ -1154,6 +1264,165 @@ const Actions = {
   downloadSummaryReport() {
     App.downloadText(`nls-crm-summary-${App.today()}.html`, this.buildSummaryReportHTML(), 'text/html;charset=utf-8');
     App.toast('Summary report downloaded — open it and press Ctrl+P to print or save as PDF.', 'ok');
+  },
+
+  // --- ADMIN STUDENT QUIZ RESULTS & EXPORTS (EXCEL CSV + PDF / PRINT) ---
+  getResultsSummaryData() {
+    const all = Array.isArray(App.state.quizSubmissions) ? App.state.quizSubmissions : [];
+    const byEmail = new Map();
+    let totalPct = 0;
+    let bestPct = 0;
+
+    for (const r of all) {
+      const pct = Number(r.pct ?? (r.total ? Math.round((Number(r.score || 0) / Number(r.total)) * 100) : 0));
+      totalPct += pct;
+      if (pct > bestPct) bestPct = pct;
+
+      const key = String(r.userEmail || r.userName || 'unknown').toLowerCase();
+      if (!byEmail.has(key)) {
+        byEmail.set(key, {
+          name: r.userName || 'Student',
+          email: r.userEmail || '—',
+          accountType: r.accountType || 'Student',
+          attempts: 0,
+          setIds: new Set(),
+          pctSum: 0,
+          bestPct: 0,
+          lastSubmitted: r.submittedAt || '—',
+        });
+      }
+      const rec = byEmail.get(key);
+      rec.attempts += 1;
+      rec.setIds.add(r.setId || r.setTitle);
+      rec.pctSum += pct;
+      if (pct > rec.bestPct) rec.bestPct = pct;
+      if (String(r.submittedAt || '') > String(rec.lastSubmitted || '')) rec.lastSubmitted = r.submittedAt;
+    }
+
+    const summary = Array.from(byEmail.values()).map((u) => ({
+      name: u.name,
+      email: u.email,
+      accountType: u.accountType,
+      attempts: u.attempts,
+      setsTaken: u.setIds.size,
+      avgPct: Math.round(u.pctSum / u.attempts),
+      bestPct: u.bestPct,
+      lastSubmitted: u.lastSubmitted,
+    })).sort((a, b) => b.attempts - a.attempts || b.bestPct - a.bestPct);
+
+    const attemptsByKey = new Map(summary.map((u) => [String(u.email !== '—' ? u.email : u.name).toLowerCase(), u.attempts]));
+    return {
+      all,
+      summary,
+      attemptsByKey,
+      avgPct: all.length ? Math.round(totalPct / all.length) : 0,
+      bestPct,
+    };
+  },
+
+  exportResultsCSV() {
+    if (App.currentUser?.accountType !== 'Admin') return App.toast('Admin access only', 'warn');
+    const { all, attemptsByKey } = this.getResultsSummaryData();
+    if (!all.length) return App.toast('No student results to download yet', 'warn');
+    const headers = ['Student Name', 'Email', 'Account Type', 'Total Attempts By Student', 'Quiz Set', 'Difficulty', 'Score', 'Total', 'Percentage', 'Submitted At'];
+    const lines = [
+      headers.join(','),
+      ...all.map((r) => {
+        const key = String(r.userEmail && r.userEmail !== '—' ? r.userEmail : r.userName || 'unknown').toLowerCase();
+        const totalAttempts = attemptsByKey.get(key) || 1;
+        return [
+          r.userName,
+          r.userEmail,
+          r.accountType,
+          totalAttempts,
+          r.setTitle,
+          r.difficulty,
+          r.score,
+          r.total,
+          `${r.pct}%`,
+          r.submittedAt,
+        ].map((v) => App.csvEscape(v)).join(',');
+      }),
+    ];
+    App.downloadText(`nls-crm-student-results-${App.today()}.csv`, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
+    App.toast('Student results downloaded for Excel (.csv)', 'ok');
+  },
+
+  buildResultsReportHTML() {
+    const { all, summary, avgPct, bestPct } = this.getResultsSummaryData();
+    const esc = (v) => App.esc(v);
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>NLS CRM Student Quiz Results — ${esc(App.today())}</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #111827; margin: 28px; line-height: 1.5; }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: #6b7280; font-size: 12.5px; margin-bottom: 18px; }
+  h2 { font-size: 14px; margin: 20px 0 8px; border-bottom: 1px solid #d1d5db; padding-bottom: 4px; text-transform: uppercase; letter-spacing: 0.04em; color: #374151; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .box { border: 1px solid #d1d5db; border-radius: 6px; padding: 10px 12px; }
+  .box .lbl { font-size: 11px; color: #6b7280; }
+  .box .val { font-size: 18px; font-weight: 700; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #e5e7eb; padding: 6px 8px; text-align: left; }
+  th { background: #f3f4f6; font-weight: 600; }
+  .empty { color: #6b7280; font-style: italic; font-size: 12px; }
+  @media print { body { margin: 12mm; } }
+</style></head><body>
+  <h1>NLS CRM — Student Quiz Results</h1>
+  <div class="sub">Generated on ${esc(App.nowStamp())} · Exported by ${esc(App.currentUser?.name || 'Admin')}</div>
+  <div class="grid">
+    <div class="box"><div class="lbl">Individuals</div><div class="val">${summary.length}</div></div>
+    <div class="box"><div class="lbl">Total Submissions</div><div class="val">${all.length}</div></div>
+    <div class="box"><div class="lbl">Average Score</div><div class="val">${all.length ? avgPct + '%' : '—'}</div></div>
+    <div class="box"><div class="lbl">Highest Score</div><div class="val">${all.length ? bestPct + '%' : '—'}</div></div>
+  </div>
+  <h2>Attempts by Student</h2>
+  ${summary.length ? `<table><thead><tr><th>Student</th><th>Email</th><th>Role</th><th>Attempts</th><th>Sets Taken</th><th>Avg Score</th><th>Best Score</th><th>Last Submitted</th></tr></thead><tbody>${summary.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.accountType)}</td><td>${u.attempts}</td><td>${u.setsTaken}</td><td>${u.avgPct}%</td><td>${u.bestPct}%</td><td>${esc(u.lastSubmitted)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No quiz submissions yet.</div>'}
+  <h2>All Quiz Submissions</h2>
+  ${all.length ? `<table><thead><tr><th>Student</th><th>Email</th><th>Quiz Set</th><th>Difficulty</th><th>Score</th><th>%</th><th>Submitted At</th></tr></thead><tbody>${all.map((r) => `<tr><td>${esc(r.userName)}</td><td>${esc(r.userEmail)}</td><td>${esc(r.setTitle)}</td><td>${esc(r.difficulty)}</td><td>${r.score} / ${r.total}</td><td>${r.pct}%</td><td>${esc(r.submittedAt)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No quiz submissions recorded yet.</div>'}
+</body></html>`;
+  },
+
+  printResultsPDF() {
+    if (App.currentUser?.accountType !== 'Admin') return App.toast('Admin access only', 'warn');
+    const html = this.buildResultsReportHTML();
+    App.openModal('Student Quiz Results (PDF / Print)', `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <button class="btn primary" onclick="Actions.executeResultsPrint()">Print / Save PDF</button>
+        <button class="btn secondary" onclick="Actions.downloadResultsReport()">Download Report (.html)</button>
+      </div>
+      <iframe id="results-preview-frame" style="width:100%;height:56vh;border:1px solid var(--border);border-radius:8px;background:#fff"></iframe>
+    `, { kicker: 'Student Results', wide: true });
+    setTimeout(() => {
+      const frame = document.getElementById('results-preview-frame');
+      if (frame) frame.srcdoc = html;
+    }, 30);
+  },
+
+  executeResultsPrint() {
+    const frame = document.getElementById('results-preview-frame');
+    if (frame && frame.contentWindow) {
+      try {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+        return;
+      } catch (_) {}
+    }
+    try {
+      const w = window.open('', '_blank', 'width=900,height=700');
+      if (w) {
+        w.document.open();
+        w.document.write(this.buildResultsReportHTML());
+        w.document.close();
+        setTimeout(() => { w.focus(); w.print(); }, 250);
+        return;
+      }
+    } catch (_) {}
+    App.toast('Click "Download Report (.html)" to open & save as PDF in any browser tab.', 'warn');
+  },
+
+  downloadResultsReport() {
+    App.downloadText(`nls-crm-student-results-${App.today()}.html`, this.buildResultsReportHTML(), 'text/html;charset=utf-8');
+    App.toast('Results report downloaded — open it and press Ctrl+P to save as PDF.', 'ok');
   },
 
   // --- TASKS & DEADLINES ---
