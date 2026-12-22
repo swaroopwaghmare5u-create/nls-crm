@@ -796,8 +796,8 @@ details.review-q p { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-2); }
 .ht-use strong { color: #fff; }
 
 .due-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 600; }
-.due-overdue { background: var(--red-soft); color: var(--red); }
-.due-soon { background: var(--amber-soft); color: var(--amber); }
+.due-overdue { background: #fef3c7; color: #92400e; }
+.due-soon { background: var(--accent-soft); color: var(--accent); }
 .due-ok { background: var(--green-soft); color: var(--green); }
 
 /* Minimal Auth Screen (Sign In / Create Account) */

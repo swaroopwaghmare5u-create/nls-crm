@@ -194,18 +194,15 @@ const App = {
     const dBadge = document.getElementById('badge-deadlines');
     if (dBadge) dBadge.textContent = this.getUnifiedDeadlines().filter((x) => !x.done).length;
 
-    // Show gentle reminder toast once per urgent/ending-soon item
-    for (const item of alerts) {
-      if ((item.state === 'soon' || item.state === 'overdue') && !this.notifiedDeadlineIds.has(item.key)) {
-        this.notifiedDeadlineIds.add(item.key);
-        const msg = item.state === 'overdue'
-          ? `Overdue: ${item.title} (${item.dueDate})`
-          : `Ending soon: ${item.title} at ${item.dueTime}`;
-        this.toast(msg, item.state === 'overdue' ? 'err' : 'warn');
-        if ('Notification' in window && Notification.permission === 'granted') {
-          try { new Notification('NLS CRM Reminder', { body: msg }); } catch (_) {}
-        }
-        break; // Show 1 popup per cycle so screen stays calm
+    // Show at most one calm, non-alarming reminder notice per session (never red error bars)
+    if (alerts.length > 0 && !this.notifiedDeadlineIds.has('session-summary')) {
+      this.notifiedDeadlineIds.add('session-summary');
+      const msg = alerts.length === 1
+        ? `Reminder: ${alerts[0].title} (${alerts[0].dueDate})`
+        : `Reminder: ${alerts.length} upcoming task(s) — click Reminders to review`;
+      this.toast(msg, '');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification('NLS CRM Reminder', { body: msg }); } catch (_) {}
       }
     }
   },
