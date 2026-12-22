@@ -276,8 +276,35 @@ const App = {
     this.ensureShape();
     this.updateStorageUI();
     this.updateHintToggleUI();
+    this.restoreNavGroups();
     this.auth.restoreOrShowGate();
     this.startBackgroundSync();
+  },
+
+  toggleNavGroup(groupId) {
+    const sec = document.getElementById(`nav-sec-${groupId}`);
+    if (!sec) return;
+    const collapsed = sec.classList.toggle('collapsed');
+    const head = sec.querySelector('.nav-section-head');
+    if (head) head.setAttribute('aria-expanded', String(!collapsed));
+    try {
+      const saved = JSON.parse(localStorage.getItem('nls_crm_nav_collapsed') || '{}');
+      saved[groupId] = collapsed;
+      localStorage.setItem('nls_crm_nav_collapsed', JSON.stringify(saved));
+    } catch (_) {}
+  },
+
+  restoreNavGroups() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('nls_crm_nav_collapsed') || '{}');
+      ['sales', 'help', 'more'].forEach((id) => {
+        const sec = document.getElementById(`nav-sec-${id}`);
+        if (sec && saved[id]) {
+          sec.classList.add('collapsed');
+          sec.querySelector('.nav-section-head')?.setAttribute('aria-expanded', 'false');
+        }
+      });
+    } catch (_) {}
   },
 
   updateClock() {
@@ -392,17 +419,24 @@ const App = {
   },
 
   updateBadges() {
-    const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-    set('badge-leads', (this.state.leads || []).filter((l) => l.status !== 'Converted').length);
-    set('badge-orgs', (this.state.organizations || []).length);
-    set('badge-contacts', (this.state.contacts || []).length);
-    set('badge-opps', (this.state.opportunities || []).filter((o) => o.status === 'Open').length);
-    set('badge-interactions', (this.state.interactions || []).length);
-    set('badge-tickets', (this.state.tickets || []).filter((t) => !['Resolved', 'Closed'].includes(t.status)).length);
-    set('badge-deadlines', this.getUnifiedDeadlines().filter((x) => !x.done).length);
+    const set = (id, val, dotId = null) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = val;
+      if (dotId) {
+        const dot = document.getElementById(dotId);
+        if (dot) dot.classList.toggle('hidden', Number(val) <= 0);
+      }
+    };
+    set('badge-leads', (this.state.leads || []).filter((l) => l.status !== 'Converted').length, 'dot-leads');
+    set('badge-orgs', (this.state.organizations || []).length, 'dot-orgs');
+    set('badge-contacts', (this.state.contacts || []).length, 'dot-contacts');
+    set('badge-opps', (this.state.opportunities || []).filter((o) => o.status === 'Open').length, 'dot-opps');
+    set('badge-interactions', (this.state.interactions || []).length, 'dot-interactions');
+    set('badge-tickets', (this.state.tickets || []).filter((t) => !['Resolved', 'Closed'].includes(t.status)).length, 'dot-tickets');
+    set('badge-deadlines', this.getUnifiedDeadlines().filter((x) => !x.done).length, 'dot-deadlines');
     const totalQs = (this.quiz?.getAllSets?.() || []).reduce((a, s) => a + (s.questions?.length || 0), 0);
     set('badge-quizzes', totalQs || 60);
-    set('badge-results', (this.state.quizSubmissions || []).length);
+    set('badge-results', (this.state.quizSubmissions || []).length, 'dot-results');
     const alerts = this.getAlertDeadlines().length;
     const rb = document.getElementById('badge-reminders');
     if (rb) { rb.textContent = alerts; rb.classList.toggle('hidden', alerts === 0); }
@@ -752,6 +786,8 @@ const App = {
 
       document.getElementById('user-display-name').textContent = user.name;
       document.getElementById('user-display-role').textContent = `${user.accountType} · ${user.email}`;
+      const av = document.getElementById('user-avatar-initial');
+      if (av) av.textContent = (String(user.name || 'N').trim()[0] || 'N').toUpperCase();
       document.getElementById('admin-role-wrap')?.classList.toggle('hidden', user.accountType !== 'Admin');
       document.getElementById('nav-results')?.classList.toggle('hidden', user.accountType !== 'Admin');
       const roleSel = document.getElementById('role-switcher');

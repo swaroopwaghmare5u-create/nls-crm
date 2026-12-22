@@ -250,7 +250,7 @@ const Views = {
             <table class="data-table">
               <thead><tr><th>Type</th>${last3.map((m) => `<th>${App.esc(m.label)}</th>`).join('')}</tr></thead>
               <tbody>
-                ${iTypes.map((type) => `<tr><td>${App.esc(type)}</td>${last3.map((m) => { const c = interactions.filter((i) => i.type === type && String(i.date || '').startsWith(m.key)).length; return `<td>${c || '<span style="color:#d1d5db">0</span>'}</td>`; }).join('')}</tr>`).join('')}
+                ${iTypes.map((type) => `<tr><td>${App.esc(type)}</td>${last3.map((m) => { const c = interactions.filter((i) => i.type === type && String(i.date || '').startsWith(m.key)).length; return `<td>${c || '<span style="color:var(--muted-dim)">0</span>'}</td>`; }).join('')}</tr>`).join('')}
               </tbody>
             </table>
           </div>
@@ -1784,7 +1784,7 @@ const Actions = {
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><span class="badge ${App.badgeClass(k.status)}">${App.esc(k.status)}</span><span class="badge b-gray">${App.esc(k.category)}</span><span class="badge b-gray">${App.esc(k.owner)}</span></div>
       <div class="sub-card"><strong>Who uses this:</strong> ${App.esc(k.applicability)}</div>
       ${k.flaggedNote ? `<div class="sub-card" style="background:var(--amber-soft);border-color:var(--amber-border)"><strong>Flagged Note:</strong> ${App.esc(k.flaggedNote)}</div>` : ''}
-      <pre style="white-space:pre-wrap;font-family:inherit;background:#fff;border:1px solid var(--border);border-radius:8px;padding:14px;font-size:13px;line-height:1.6">${App.esc(k.steps)}</pre>
+      <pre style="white-space:pre-wrap;font-family:inherit;background:var(--surface-subtle);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:14px;font-size:13px;line-height:1.6">${App.esc(k.steps)}</pre>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn secondary" onclick="Actions.flagKB('${App.esc(k.id)}')">Flag Outdated</button>${App.canManageKB() ? `<button class="btn primary" onclick="Actions.openKBForm('${App.esc(k.id)}')">Edit</button>` : ''}${App.canManageKB() && k.status !== 'Approved' ? `<button class="btn success" onclick="Actions.approveKB('${App.esc(k.id)}')">Approve</button>` : ''}</div>
     `, { kicker: 'Help Guide', wide: true });
   },
