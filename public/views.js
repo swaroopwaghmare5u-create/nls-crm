@@ -974,9 +974,17 @@ const Views = {
       <div class="page-head">
         <div>
           <h1>Student Results</h1>
-          <p class="page-subtitle">See every student’s quiz solves, scores, and how many times each person submitted a quiz.</p>
+          <p class="page-subtitle">
+            See every student’s quiz solves, scores, and how many times each person submitted a quiz.
+            ${App.cloud?.isConfigured()
+              ? `<span class="badge b-green" style="margin-left:6px">${App.cloud.syncing ? 'Syncing Drive…' : 'Google Drive Connected'}</span>`
+              : `<span class="badge b-amber" style="margin-left:6px">Local Browser Only</span>`}
+          </p>
         </div>
         <div class="page-actions">
+          ${App.cloud?.isConfigured()
+            ? `<button class="btn secondary" ${App.cloud.syncing ? 'disabled' : ''} onclick="App.cloud.syncResults(false)">${App.cloud.syncing ? 'Syncing…' : 'Sync from Drive'}</button>`
+            : `<button class="btn secondary" onclick="App.navigate('settings')">Connect Drive</button>`}
           <button class="btn secondary" onclick="Actions.exportResultsCSV()">Download Excel (.csv)</button>
           <button class="btn primary" onclick="Actions.printResultsPDF()">Download PDF / Print</button>
         </div>
@@ -1135,6 +1143,28 @@ const Views = {
         <div><h1>Settings</h1><p class="page-subtitle">Backups, team members, Excel files, and dropdown options.</p></div>
         ${App.canDelete() ? `<button class="btn danger" onclick="App.resetDemoData()">Clear All Data</button>` : ''}
       </div>
+      ${App.currentUser?.accountType === 'Admin' ? `
+        <div class="card" style="margin-bottom:14px">
+          <div class="card-head">
+            <div>
+              <h2>Google Drive Database</h2>
+              <p class="card-sub">Connect your own Google Drive Sheet so all students’ accounts and quiz results sync across every phone and PC.</p>
+            </div>
+            <span class="badge ${App.cloud?.isConfigured() ? 'b-green' : 'b-amber'}">${App.cloud?.isConfigured() ? 'Connected' : 'Not Connected'}</span>
+          </div>
+          <div class="form-field" style="margin-top:10px">
+            <label for="gas-url-input">Google Apps Script Web App URL (ends with /exec)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <input class="input" id="gas-url-input" style="flex:1;min-width:240px" placeholder="https://script.google.com/macros/s/.../exec" value="${App.esc(App.cloud?.getUrl() || '')}" />
+              <button class="btn primary" onclick="App.cloud.saveUrl()">Save &amp; Connect</button>
+              <button class="btn secondary" onclick="App.cloud.testConnection()">Test</button>
+              <button class="btn secondary" onclick="App.cloud.syncResults(false)">Sync Now</button>
+              <button class="btn secondary" onclick="App.cloud.copyScript()">Copy Script</button>
+            </div>
+            ${App.cloud?.lastSyncMsg ? `<div class="cell-sub" style="margin-top:6px">${App.esc(App.cloud.lastSyncMsg)}${App.cloud.lastSheetUrl ? ` · <a href="${App.esc(App.cloud.lastSheetUrl)}" target="_blank" rel="noopener">Open Google Sheet</a>` : ''}</div>` : `<div class="cell-sub" style="margin-top:6px">Click <strong>Copy Script</strong>, deploy it as a Web App at <a href="https://script.google.com" target="_blank" rel="noopener">script.google.com</a> (Execute as: Me, Access: Anyone), then paste the URL above.</div>`}
+          </div>
+        </div>
+      ` : ''}
       <div class="grid-2">
         <div class="card">
           <h2>Backups &amp; Alerts</h2>

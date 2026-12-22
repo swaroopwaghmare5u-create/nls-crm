@@ -382,6 +382,10 @@ const App = {
   updateStorageUI() {
     const lbl = document.getElementById('storage-label');
     if (!lbl) return;
+    if (this.cloud?.isConfigured()) {
+      lbl.textContent = 'Google Drive Connected';
+      return;
+    }
     lbl.textContent = this.storageMode === 'local-server'
       ? (this.storageConfig?.syncFolder ? 'Saved to PC & Drive' : 'Saved on this PC')
       : 'Saved in browser';
@@ -461,6 +465,9 @@ const App = {
     document.getElementById('topbar-title').textContent = titles[page] || page;
     this.renderCurrentPage();
     window.scrollTo({ top: 0, behavior: 'instant' });
+    if (page === 'results' && this.currentUser?.accountType === 'Admin' && this.cloud?.isConfigured()) {
+      this.cloud.syncResults(true);
+    }
   },
 
   renderCurrentPage() {
@@ -710,6 +717,10 @@ const App = {
             this.enterApp(match);
             return;
           }
+          if (sess.cloudAuth && sess.email && App.cloud?.isConfigured()) {
+            this.enterApp(sess);
+            return;
+          }
         }
       } catch (_) {}
       this.showGate();
@@ -728,7 +739,7 @@ const App = {
     },
 
     enterApp(user) {
-      App.currentUser = { id: user.id, name: user.name, email: user.email, accountType: user.accountType };
+      App.currentUser = { id: user.id, name: user.name, email: user.email, accountType: user.accountType, cloudAuth: Boolean(user.cloudAuth) };
       try { localStorage.setItem(App.SESSION_KEY, JSON.stringify(App.currentUser)); } catch (_) {}
 
       // Set workspace role cleanly based on account type
@@ -768,6 +779,31 @@ const App = {
         return this.showError('Invalid Admin invite code. Please enter the correct invite code.');
       }
 
+      // If Google Drive backend is connected, verify account against Drive Sheet first
+      if (App.cloud?.isConfigured()) {
+        try {
+          const saltRes = await App.cloud.call('getSalt', { email });
+          if (saltRes && saltRes.ok && saltRes.salt) {
+            const cloudHash = await this.hashPassword(password, saltRes.salt);
+            const loginRes = await App.cloud.call('login', { email, accountType: role, passwordHash: cloudHash, inviteCode });
+            if (!loginRes.ok) return this.showError(loginRes.error || 'Could not sign in.');
+            const cloudUser = { ...loginRes.user, cloudAuth: true };
+            document.getElementById('signin-password').value = '';
+            if (document.getElementById('signin-invite')) document.getElementById('signin-invite').value = '';
+            this.enterApp(cloudUser);
+            App.toast(`Welcome, ${cloudUser.name}!`, 'ok');
+            if (cloudUser.accountType === 'Admin') App.cloud.syncResults(true);
+            else App.cloud.pushPendingSubmissions();
+            return;
+          }
+          if (saltRes && !saltRes.ok && !saltRes.notFound) {
+            return this.showError(saltRes.error || 'Could not reach Google Drive database.');
+          }
+        } catch (err) {
+          // Network unreachable — fall through to local account check
+        }
+      }
+
       const user = (App.state.authUsers || []).find((u) => u.email.toLowerCase() === email);
       if (!user) return this.showError('No account found with this email. Please create an account first.');
       if (user.accountType !== role) {
@@ -799,12 +835,23 @@ const App = {
       if (!name) return this.showError('Please enter your full name.');
       if (password.length < 6) return this.showError('Password must be at least 6 characters.');
       if (password !== confirmPw) return this.showError('Passwords do not match.');
-      if ((App.state.authUsers || []).some((u) => u.email.toLowerCase() === email)) {
-        return this.showError('An account with this email already exists. Please sign in.');
-      }
 
       const salt = this.makeSalt();
       const passwordHash = await this.hashPassword(password, salt);
+      let cloudAuth = false;
+
+      if (App.cloud?.isConfigured()) {
+        try {
+          const regRes = await App.cloud.call('register', { name, email, accountType, salt, passwordHash, inviteCode });
+          if (!regRes.ok) return this.showError(regRes.error || 'Could not save account to Google Drive.');
+          cloudAuth = true;
+        } catch (err) {
+          return this.showError('Could not connect to Google Drive database right now. Please check your internet and try again.');
+        }
+      } else if ((App.state.authUsers || []).some((u) => u.email.toLowerCase() === email)) {
+        return this.showError('An account with this email already exists. Please sign in.');
+      }
+
       const newUser = {
         id: App.nextId(App.state.authUsers),
         name,
@@ -812,9 +859,12 @@ const App = {
         accountType,
         salt,
         passwordHash,
+        cloudAuth,
         createdAt: App.nowStamp(),
       };
-      App.state.authUsers.push(newUser);
+      if (!(App.state.authUsers || []).some((u) => u.email.toLowerCase() === email)) {
+        App.state.authUsers.push(newUser);
+      }
 
       // Also add to Team Members dropdown if not already listed
       if (!(App.state.users || []).some((u) => u.email.toLowerCase() === email)) {
@@ -831,7 +881,7 @@ const App = {
       await App.saveData(true);
       e.target.reset();
       this.enterApp(newUser);
-      App.toast(`Account created! Welcome, ${name}.`, 'ok');
+      App.toast(cloudAuth ? `Account saved to Google Drive! Welcome, ${name}.` : `Account created! Welcome, ${name}.`, 'ok');
     },
 
     signOut() {
@@ -914,8 +964,9 @@ const App = {
 
       // Record individual submission for Admin Student Results tracking
       App.state.quizSubmissions = App.state.quizSubmissions || [];
-      App.state.quizSubmissions.unshift({
+      const subRecord = {
         id: App.nextId(App.state.quizSubmissions),
+        clientKey: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         userName: App.currentUser?.name || 'Guest',
         userEmail: App.currentUser?.email || '—',
         accountType: App.currentUser?.accountType || 'Student',
@@ -926,10 +977,15 @@ const App = {
         total: set.questions.length,
         pct: Math.round((score / set.questions.length) * 100),
         submittedAt: App.nowStamp(),
-      });
+        cloudSynced: false,
+      };
+      App.state.quizSubmissions.unshift(subRecord);
 
       App.logActivity(`Completed quiz "${set.title}" — ${score}/${set.questions.length}`, 'quizzes');
       App.saveData(true);
+      if (App.cloud?.isConfigured()) {
+        App.cloud.submitQuiz(subRecord);
+      }
       App.toast(`Score: ${score} / ${set.questions.length}`, score >= 7 ? 'ok' : 'warn');
       App.renderCurrentPage();
     },
@@ -1057,6 +1113,157 @@ const App = {
         }
       } else {
         this.startRandomMix(difficulty);
+      }
+    },
+  },
+  // --- GOOGLE DRIVE BACKEND SYNC (via Google Apps Script Web App) ---
+  cloud: {
+    URL_KEY: 'nls_crm_gas_url',
+    syncing: false,
+    lastSheetUrl: '',
+    lastSyncMsg: '',
+
+    getUrl() {
+      const saved = (localStorage.getItem(this.URL_KEY) || '').trim();
+      const builtIn = (window.NLS_CLOUD_CONFIG?.gasUrl || '').trim();
+      return saved || builtIn;
+    },
+
+    isConfigured() {
+      const u = this.getUrl();
+      return Boolean(u && /^https:\/\/script\.google\.com\/macros\/s\//.test(u));
+    },
+
+    async call(action, payload = {}) {
+      const url = this.getUrl();
+      if (!url) throw new Error('Google Drive Web App URL is not set.');
+      const res = await fetch(url, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, ...payload }),
+      });
+      const text = await res.text();
+      let json;
+      try { json = JSON.parse(text); } catch (_) {
+        throw new Error('Unexpected response from Google Apps Script. Make sure access is set to "Anyone".');
+      }
+      return json;
+    },
+
+    async saveUrl() {
+      const input = document.getElementById('gas-url-input');
+      const val = (input?.value || '').trim();
+      if (!val) {
+        localStorage.removeItem(this.URL_KEY);
+        this.lastSheetUrl = '';
+        this.lastSyncMsg = '';
+        App.updateStorageUI();
+        App.toast('Disconnected Google Drive database URL', '');
+        App.renderCurrentPage();
+        return;
+      }
+      if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/.test(val)) {
+        return App.toast('Please paste a valid Apps Script Web App URL ending in /exec', 'warn');
+      }
+      localStorage.setItem(this.URL_KEY, val);
+      App.updateStorageUI();
+      await this.testConnection();
+      App.renderCurrentPage();
+    },
+
+    async testConnection() {
+      if (!this.isConfigured()) return App.toast('Paste your Apps Script Web App URL first', 'warn');
+      try {
+        const res = await this.call('ping');
+        if (res.ok) {
+          this.lastSheetUrl = res.sheetUrl || '';
+          this.lastSyncMsg = `Connected: ${res.sheetName} (${res.usersCount} users · ${res.submissionsCount} results)`;
+          App.toast(this.lastSyncMsg, 'ok');
+          return true;
+        }
+        this.lastSyncMsg = res.error || 'Connection error';
+        App.toast(this.lastSyncMsg, 'err');
+        return false;
+      } catch (err) {
+        this.lastSyncMsg = err.message || 'Could not reach Google Drive';
+        App.toast(this.lastSyncMsg, 'err');
+        return false;
+      }
+    },
+
+    async submitQuiz(sub) {
+      if (!this.isConfigured() || !sub) return false;
+      try {
+        const res = await this.call('submitQuiz', { submission: sub });
+        if (res.ok) {
+          sub.cloudSynced = true;
+          App.saveData(true);
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    },
+
+    async pushPendingSubmissions() {
+      if (!this.isConfigured()) return 0;
+      const pending = (App.state.quizSubmissions || []).filter((r) => !r.cloudSynced);
+      let pushed = 0;
+      for (const r of pending) {
+        if (!r.clientKey) r.clientKey = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const ok = await this.submitQuiz(r);
+        if (ok) pushed++;
+      }
+      return pushed;
+    },
+
+    async syncResults(silent = false) {
+      if (!this.isConfigured()) {
+        if (!silent) App.toast('Google Drive database is not connected yet', 'warn');
+        return false;
+      }
+      if (this.syncing) return false;
+      this.syncing = true;
+      if (App.currentPage === 'results') App.renderCurrentPage();
+      try {
+        await this.pushPendingSubmissions();
+        const res = await this.call('getResults', { inviteCode: App.auth.ADMIN_INVITE_CODE });
+        if (!res.ok) {
+          if (!silent) App.toast(res.error || 'Could not load results from Drive', 'err');
+          return false;
+        }
+        if (res.sheetUrl) this.lastSheetUrl = res.sheetUrl;
+        const cloudRows = Array.isArray(res.submissions) ? res.submissions : [];
+        const cloudKeys = new Set(cloudRows.map((x) => x.clientKey || x.id));
+        const localUnsynced = (App.state.quizSubmissions || []).filter((r) => !r.cloudSynced && !cloudKeys.has(r.clientKey || r.id));
+        App.state.quizSubmissions = [...localUnsynced, ...cloudRows];
+        this.lastSyncMsg = `Synced ${cloudRows.length} result(s) from Google Drive`;
+        App.saveData(true);
+        if (!silent) App.toast(this.lastSyncMsg, 'ok');
+        return true;
+      } catch (err) {
+        if (!silent) App.toast('Sync failed: ' + (err.message || 'network error'), 'err');
+        return false;
+      } finally {
+        this.syncing = false;
+        App.updateBadges();
+        if (App.currentPage === 'results' || App.currentPage === 'settings') App.renderCurrentPage();
+      }
+    },
+
+    async copyScript() {
+      try {
+        const res = await fetch('./Code.gs', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Could not load Code.gs');
+        const code = await res.text();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(code);
+          App.toast('Apps Script copied! Paste it at script.google.com', 'ok');
+          return;
+        }
+        App.openModal('Copy Google Apps Script', `<p class="cell-sub" style="margin-bottom:8px">Copy this script and paste it into <strong>script.google.com</strong>:</p><textarea class="textarea" style="min-height:280px;font-family:monospace;font-size:12px" readonly onclick="this.select()">${App.esc(code)}</textarea>`, { kicker: 'Google Drive Setup', wide: true });
+      } catch (err) {
+        App.toast('Could not load Code.gs — copy it from the GitHub repo.', 'warn');
       }
     },
   },
