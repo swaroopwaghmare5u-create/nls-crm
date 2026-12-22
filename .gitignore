@@ -1,0 +1,9 @@
+# Never commit private API keys or local database state
+data/ai-config.json
+data/crm-data.json
+data/storage-config.json
+data/backups/
+*.zip
+node_modules/
+.DS_Store
+Thumbs.db

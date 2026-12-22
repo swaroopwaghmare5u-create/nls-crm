@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NLS CRM</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Auth Gate (Sign In / Create Account for Students & Admin) -->
+  <div class="auth-screen hidden" id="auth-screen">
+    <div class="auth-wrap">
+      <div class="auth-brand">
+        <div class="brand-mark lg">N</div>
+        <div>
+          <div class="auth-brand-title">NLS CRM</div>
+          <div class="auth-brand-sub">Simple Work &amp; Helpdesk</div>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" id="auth-tab-signin" onclick="App.auth.switchTab('signin')">Sign In</button>
+          <button type="button" class="auth-tab" id="auth-tab-signup" onclick="App.auth.switchTab('signup')">Create Account</button>
+        </div>
+
+        <div class="auth-error hidden" id="auth-error"></div>
+
+        <!-- Sign In Form -->
+        <form id="auth-signin-form" onsubmit="App.auth.handleSignIn(event)">
+          <h1 class="auth-heading">Welcome back</h1>
+          <p class="auth-sub">Sign in as a Student or Admin to continue.</p>
+
+          <div class="form-field" style="margin-bottom:11px">
+            <label>Account Type</label>
+            <div class="role-toggle">
+              <button type="button" class="role-pill active" data-signin-role="Student" onclick="App.auth.pickSignInRole('Student')">Student</button>
+              <button type="button" class="role-pill" data-signin-role="Admin" onclick="App.auth.pickSignInRole('Admin')">Admin</button>
+            </div>
+            <input type="hidden" id="signin-role" value="Student" />
+          </div>
+
+          <div class="form-field" style="margin-bottom:11px">
+            <label for="signin-email">Email</label>
+            <input class="input" id="signin-email" name="email" type="email" required placeholder="you@example.com" autocomplete="username" />
+          </div>
+          <div class="form-field" style="margin-bottom:14px">
+            <label for="signin-password">Password</label>
+            <input class="input" id="signin-password" name="password" type="password" required placeholder="Enter your password" autocomplete="current-password" />
+          </div>
+          <button type="submit" class="btn primary full lg-btn">Sign In</button>
+          <div class="auth-switch-note">
+            New here? <button type="button" class="link-btn" onclick="App.auth.switchTab('signup')">Create an account</button>
+          </div>
+        </form>
+
+        <!-- Create Account Form -->
+        <form id="auth-signup-form" class="hidden" onsubmit="App.auth.handleSignUp(event)">
+          <h1 class="auth-heading">Create account</h1>
+          <p class="auth-sub">Register a Student or Admin account to get started.</p>
+
+          <div class="form-field" style="margin-bottom:11px">
+            <label>Account Type</label>
+            <div class="role-toggle">
+              <button type="button" class="role-pill active" data-signup-role="Student" onclick="App.auth.pickSignUpRole('Student')">Student</button>
+              <button type="button" class="role-pill" data-signup-role="Admin" onclick="App.auth.pickSignUpRole('Admin')">Admin</button>
+            </div>
+            <input type="hidden" id="signup-role" value="Student" />
+          </div>
+
+          <div class="form-field" style="margin-bottom:11px">
+            <label for="signup-name">Full Name</label>
+            <input class="input" id="signup-name" name="name" type="text" required placeholder="Your full name" autocomplete="name" />
+          </div>
+          <div class="form-field" style="margin-bottom:11px">
+            <label for="signup-email">Email</label>
+            <input class="input" id="signup-email" name="email" type="email" required placeholder="you@example.com" autocomplete="username" />
+          </div>
+          <div class="form-field" style="margin-bottom:11px">
+            <label for="signup-password">Password</label>
+            <input class="input" id="signup-password" name="password" type="password" minlength="6" required placeholder="At least 6 characters" autocomplete="new-password" />
+          </div>
+          <div class="form-field" style="margin-bottom:14px">
+            <label for="signup-confirm">Confirm Password</label>
+            <input class="input" id="signup-confirm" name="confirm" type="password" minlength="6" required placeholder="Re-enter your password" autocomplete="new-password" />
+          </div>
+          <button type="submit" class="btn primary full lg-btn">Create Account</button>
+          <div class="auth-switch-note">
+            Already have an account? <button type="button" class="link-btn" onclick="App.auth.switchTab('signin')">Sign in</button>
+          </div>
+        </form>
+      </div>
+      <div class="auth-foot">NLS CRM · Module 9: CRM, L1 Helpdesk &amp; Service Workflows</div>
+    </div>
+  </div>
+
+  <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="App.closeSidebar()"></div>
+  <div class="app-shell hidden" id="app-shell">
+    <!-- Minimal Light Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand" onclick="App.navigate('dashboard')" data-tip="NLS CRM Home|Click anytime to return to your main summary page.|Check your daily numbers and reminders quickly.">
+        <div class="brand-mark">N</div>
+        <div>
+          <div class="brand-title">NLS CRM</div>
+          <div class="brand-sub">Simple Work &amp; Helpdesk</div>
+        </div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">Start</div>
+        <nav class="nav-list">
+          <button class="nav-item" data-page="dashboard" onclick="App.navigate('dashboard')">
+            <span class="nav-text">Home</span>
+          </button>
+          <button class="nav-item" data-page="deadlines" onclick="App.navigate('deadlines')">
+            <span class="nav-text">Tasks &amp; Deadlines</span>
+            <span class="nav-count" id="badge-deadlines">0</span>
+          </button>
+        </nav>
+
+        <div class="nav-group-label">Customers &amp; Sales</div>
+        <nav class="nav-list">
+          <button class="nav-item" data-page="leads" onclick="App.navigate('leads')">
+            <span class="nav-text">Leads</span>
+            <span class="nav-count" id="badge-leads">0</span>
+          </button>
+          <button class="nav-item" data-page="organizations" onclick="App.navigate('organizations')">
+            <span class="nav-text">Companies</span>
+            <span class="nav-count" id="badge-orgs">0</span>
+          </button>
+          <button class="nav-item" data-page="contacts" onclick="App.navigate('contacts')">
+            <span class="nav-text">People</span>
+            <span class="nav-count" id="badge-contacts">0</span>
+          </button>
+          <button class="nav-item" data-page="opportunities" onclick="App.navigate('opportunities')">
+            <span class="nav-text">Deals</span>
+            <span class="nav-count" id="badge-opps">0</span>
+          </button>
+          <button class="nav-item" data-page="interactions" onclick="App.navigate('interactions')">
+            <span class="nav-text">Calls &amp; Notes</span>
+            <span class="nav-count" id="badge-interactions">0</span>
+          </button>
+          <button class="nav-item" data-page="pipeline" onclick="App.navigate('pipeline')">
+            <span class="nav-text">Deal Board</span>
+          </button>
+        </nav>
+
+        <div class="nav-group-label">Customer Help</div>
+        <nav class="nav-list">
+          <button class="nav-item" data-page="tickets" onclick="App.navigate('tickets')">
+            <span class="nav-text">Tickets</span>
+            <span class="nav-count" id="badge-tickets">0</span>
+          </button>
+          <button class="nav-item" data-page="helpdesk" onclick="App.navigate('helpdesk')">
+            <span class="nav-text">L1 Helpdesk</span>
+          </button>
+          <button class="nav-item" data-page="kb" onclick="App.navigate('kb')">
+            <span class="nav-text">Help Guides</span>
+          </button>
+          <button class="nav-item" data-page="status" onclick="App.navigate('status')">
+            <span class="nav-text">System Status</span>
+            <span class="status-dot-mini" id="nav-status-dot"></span>
+          </button>
+        </nav>
+
+        <div class="nav-group-label">Learning &amp; Setup</div>
+        <nav class="nav-list">
+          <button class="nav-item" data-page="quizzes" onclick="App.navigate('quizzes')">
+            <span class="nav-text">Quizzes</span>
+            <span class="nav-count" id="badge-quizzes">60</span>
+          </button>
+          <button class="nav-item" data-page="learn" onclick="App.navigate('learn')">
+            <span class="nav-text">Practice &amp; Guide</span>
+          </button>
+          <button class="nav-item" data-page="settings" onclick="App.navigate('settings')">
+            <span class="nav-text">Settings</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="user-box" id="user-box">
+          <div class="user-name" id="user-display-name">Account</div>
+          <div class="user-meta" id="user-display-role">Student</div>
+        </div>
+        <div id="admin-role-wrap" class="hidden">
+          <label class="role-label" for="role-switcher">View As Role</label>
+          <select class="select sm full role-select" id="role-switcher" onchange="App.setRole(this.value)">
+            <option value="Admin">Admin (Full Access)</option>
+            <option value="L1 Agent">L1 Support</option>
+            <option value="L2 Specialist">L2 Specialist</option>
+            <option value="Sales">Sales Team</option>
+            <option value="Viewer">View Only</option>
+          </select>
+        </div>
+        <button class="btn secondary sm full" onclick="App.auth.signOut()" data-tip="Sign Out|Logs you out and returns to the Sign In screen.|Use when switching between Student and Admin accounts.">Sign Out</button>
+        <div class="storage-caption" id="storage-label">Ready</div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" onclick="App.toggleSidebar()" aria-label="Menu" data-tip="Open Menu|Shows or hides the left navigation menu on small screens.|Switch between pages smoothly.">≡</button>
+          <div class="breadcrumb">
+            <span class="crumb-root">NLS CRM</span>
+            <span class="crumb-sep">/</span>
+            <span class="crumb-current" id="topbar-title">Home</span>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button class="search-trigger" onclick="App.openGlobalSearch()" title="Search (Ctrl+K)">
+            <span>Search records…</span>
+            <kbd>Ctrl+K</kbd>
+          </button>
+          <button class="bell-btn" id="reminder-bell-btn" onclick="App.openRemindersModal()" data-tip="Reminders & Deadlines|Shows overdue work, tasks ending today, and due follow-ups.|Click to finish or postpone deadlines fast.">
+            <span>Reminders</span>
+            <span class="bell-count hidden" id="badge-reminders">0</span>
+          </button>
+          <button class="btn ghost sm" id="hint-toggle-btn" onclick="App.toggleSimpleHints()">
+            Guides: <strong id="hint-state">ON</strong>
+          </button>
+          <div class="topbar-date" id="topbar-date"></div>
+        </div>
+      </header>
+
+      <main class="content" id="main-content"></main>
+
+      <footer class="app-footer">
+        <span>NLS CRM · Simple Customer Work &amp; Helpdesk (Module 9)</span>
+        <span id="save-status">Saved</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Smart Hover Help Popup -->
+  <div class="hover-tip hidden" id="hover-tip" role="tooltip"></div>
+
+  <!-- Generic App Modal -->
+  <div class="modal-backdrop hidden" id="app-modal" onclick="if(event.target===this) App.closeModal()">
+    <div class="modal-card" id="app-modal-card">
+      <div class="modal-header">
+        <div>
+          <div class="modal-kicker" id="modal-kicker"></div>
+          <h2 id="modal-title"></h2>
+        </div>
+        <button class="icon-btn" onclick="App.closeModal()" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
+  <input type="file" id="hidden-file-input" accept=".json,.csv" class="hidden" />
+
+  <script src="seed-data.js"></script>
+  <script src="quizzes.js"></script>
+  <script src="app.js"></script>
+  <script src="views.js"></script>
+  <script src="tooltips.js"></script>
+</body>
+</html>
